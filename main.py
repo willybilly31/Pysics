@@ -89,18 +89,19 @@ space.add(slant_shape)
 
 #mouse
 mouse_body = pymunk.Body(body_type=pymunk.Body.KINEMATIC)
-mouse_joint = None
+space.add()
 
 
 balls = []
 boxes = []
 running = True
 selected_object = "ball"  # Default object is ball
-
+drag_joint = None  # Initialize drag_joint to None
 
 paused = False
 running = True
 while running:
+    mouse_pos = pygame.mouse.get_pos()
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
@@ -126,10 +127,28 @@ while running:
             if event.key == pygame.K_SPACE:
                 paused = not paused
 
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+            # point_query_nearest checks for shapes within a radius (5px) of the cursor
+            hit = space.point_query_nearest(mouse_pos, 5, pymunk.ShapeFilter())
+            if hit and hit.shape.body.body_type == pymunk.Body.DYNAMIC:
+                mouse_body.position = mouse_pos
+                # Connect mouse_body to the exact point clicked on the shape
+                drag_joint = pymunk.PivotJoint(mouse_body, hit.shape.body, mouse_pos)
+                drag_joint.max_force = 50000  # Limits pull strength so it feels natural
+                drag_joint.error_bias = (1 - 0.15) ** 60  # Smooths out springiness
+                space.add(drag_joint)
+
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 3:
+            if drag_joint is not None:
+                space.remove(drag_joint)
+                drag_joint = None
+
         
 
     screen.fill(background) 
 
+    mouse_body.position = mouse_pos
+    
     if not paused:
         space.step(1/60.0)
 
