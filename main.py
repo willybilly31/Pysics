@@ -1,10 +1,12 @@
 import pygame
 import pymunk
 import pymunk.pygame_util
+from pygame._sdl2.video import Window
+
 
 pygame.init()
 
-
+FPS = 60
 
 
 def create_ball(x, y):
@@ -60,25 +62,25 @@ draw_options = pymunk.pygame_util.DrawOptions(screen)
 #floor
 floor_shape = pymunk.Segment(space.static_body, (0, 606), (800, 606), 5)
 floor_shape.friction = 1.0
-floor_shape.elasticity = 1.2
+floor_shape.elasticity = 0.9
 space.add(floor_shape)
 
 #left wall
 left_wall_shape = pymunk.Segment(space.static_body, (-6, 0), (-6, 600), 5)
 left_wall_shape.friction = 1.0
-left_wall_shape.elasticity = 1.2
+left_wall_shape.elasticity = 0.9
 space.add(left_wall_shape)
 
 #right wall
 right_wall_shape = pymunk.Segment(space.static_body, (805, 0), (805, 600), 5)
 right_wall_shape.friction = 1.0
-right_wall_shape.elasticity = 1.2
+right_wall_shape.elasticity = 0.9
 space.add(right_wall_shape)
 
 #roof
 roof_shape = pymunk.Segment(space.static_body, (0, -6), (800, -6), 5)
 roof_shape.friction = 1.0
-roof_shape.elasticity = 1.2
+roof_shape.elasticity = 0.9
 space.add(roof_shape)
 
 #slant
@@ -89,7 +91,18 @@ space.add(slant_shape)
 
 #mouse
 mouse_body = pymunk.Body(body_type=pymunk.Body.KINEMATIC)
-space.add()
+space.add(mouse_body)
+
+# Window inertia
+window = Window.from_display_module()
+previous_window_pos = pymunk.Vec2d(*window.position)
+previous_window_velocity = pymunk.Vec2d(0, 0)
+
+inertia_strength = 0.5
+inertia_smoothing = 0.1
+max_window_speed = 1500
+
+
 
 
 balls = []
@@ -100,6 +113,7 @@ drag_joint = None  # Initialize drag_joint to None
 
 paused = False
 running = True
+
 while running:
     mouse_pos = pygame.mouse.get_pos()
     for event in pygame.event.get():
@@ -121,6 +135,9 @@ while running:
 
         if event.type == pygame.KEYDOWN:
                  if event.key == pygame.K_r:
+                      if drag_joint is not None:
+                            space.remove(drag_joint)
+                            drag_joint = None
                       clear_objects()    
 
         if event.type == pygame.KEYDOWN:
@@ -148,9 +165,30 @@ while running:
     screen.fill(background) 
 
     mouse_body.position = mouse_pos
-    
-    if not paused:
-        space.step(1/60.0)
+
+    # Window inertia
+    window_pos = pymunk.Vec2d(*window.position)
+    raw_velocity = (window_pos - previous_window_pos) * FPS
+
+    # Limit window velocity
+    if raw_velocity.length > max_window_speed:
+        raw_velocity = raw_velocity.normalized() * max_window_speed
+
+    # Smooth window movement
+    window_velocity = previous_window_velocity + (
+        raw_velocity - previous_window_velocity
+    ) * inertia_smoothing
+
+    velocity_change = window_velocity - previous_window_velocity
+
+    previous_window_pos = window_pos
+    previous_window_velocity = window_velocity
+
+        
+
+
+    space.step(1 / FPS)
+        
 
     for ball in balls:
         pygame.draw.circle(screen, ball.color, ball.body.position, ball.radius)
@@ -160,6 +198,6 @@ while running:
     
 
     pygame.display.flip()
-    clock.tick(60) 
+    clock.tick(FPS) 
 
 pygame.quit()
